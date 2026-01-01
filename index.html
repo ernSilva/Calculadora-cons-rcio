@@ -1,0 +1,778 @@
+import React, { useState, useMemo, useEffect } from 'react';
+import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line } from 'recharts';
+import { Plus, Trash2, DollarSign, Save, Download } from 'lucide-react';
+
+const ConsorcioTracker = () => {
+  const [carregando, setCarregando] = useState(true);
+  const [mensagemSalvo, setMensagemSalvo] = useState('');
+
+  const [cartas, setCartas] = useState([
+    {
+      id: 1,
+      nome: 'Carta 1',
+      valorTotal: 80000,
+      prazoMeses: 220,
+      parcelaMensal: 227,
+      mesAtual: 0,
+      contemplada: false,
+      mesContemplacao: null,
+      vendida: false,
+      percentualVenda: 35
+    },
+    {
+      id: 2,
+      nome: 'Carta 2',
+      valorTotal: 80000,
+      prazoMeses: 220,
+      parcelaMensal: 227,
+      mesAtual: 0,
+      contemplada: false,
+      mesContemplacao: null,
+      vendida: false,
+      percentualVenda: 35
+    }
+  ]);
+
+  const [abaAtiva, setAbaAtiva] = useState('visao-geral');
+  const [novaCarta, setNovaCarta] = useState({
+    valorTotal: 80000,
+    prazoMeses: 220,
+    parcelaMensal: 227,
+    percentualVenda: 35
+  });
+
+  // Carregar dados salvos ao iniciar
+  useEffect(() => {
+    carregarDados();
+  }, []);
+
+  // Salvar automaticamente quando houver mudanças
+  useEffect(() => {
+    if (!carregando) {
+      salvarDados();
+    }
+  }, [cartas]);
+
+  const carregarDados = async () => {
+    try {
+      // Carregar cartas
+      const resultCartas = await window.storage.get('consorcio-cartas');
+      if (resultCartas && resultCartas.value) {
+        const cartasSalvas = JSON.parse(resultCartas.value);
+        setCartas(cartasSalvas);
+      }
+    } catch (error) {
+      console.log('Primeira vez usando o app ou dados não encontrados');
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const salvarDados = async () => {
+    try {
+      // Salvar cartas
+      await window.storage.set('consorcio-cartas', JSON.stringify(cartas));
+      mostrarMensagem('✓ Dados salvos automaticamente');
+    } catch (error) {
+      console.error('Erro ao salvar:', error);
+      mostrarMensagem('⚠ Erro ao salvar dados');
+    }
+  };
+
+  const mostrarMensagem = (msg) => {
+    setMensagemSalvo(msg);
+    setTimeout(() => setMensagemSalvo(''), 3000);
+  };
+
+  const gerarRelatorio = () => {
+    const dataAtual = new Date().toLocaleDateString('pt-BR');
+    const horaAtual = new Date().toLocaleTimeString('pt-BR');
+    
+    let relatorioHTML = `
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Relatório de Consórcios - ${dataAtual}</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; padding: 20px; background: #f5f5f5; }
+        .container { max-width: 1200px; margin: 0 auto; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .header { text-align: center; border-bottom: 3px solid #3b82f6; padding-bottom: 15px; margin-bottom: 20px; }
+        .header h1 { color: #1e40af; font-size: 24px; margin-bottom: 8px; }
+        .header p { color: #666; font-size: 12px; }
+        .resumo { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 30px; }
+        .resumo-card { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 15px; border-radius: 8px; color: white; text-align: center; }
+        .resumo-card.investido { background: linear-gradient(135deg, #3b82f6 0%, #1e40af 100%); }
+        .resumo-card.lucro { background: linear-gradient(135deg, #10b981 0%, #059669 100%); }
+        .resumo-card.cartas { background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%); }
+        .resumo-card.status { background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); }
+        .resumo-card p { font-size: 10px; opacity: 0.9; margin-bottom: 5px; }
+        .resumo-card h2 { font-size: 20px; font-weight: bold; }
+        .secao { margin-bottom: 30px; }
+        .secao h2 { color: #1e40af; font-size: 18px; margin-bottom: 15px; padding-bottom: 8px; border-bottom: 2px solid #e5e7eb; }
+        .carta-item { background: #f9fafb; padding: 15px; border-radius: 8px; margin-bottom: 15px; border-left: 4px solid #3b82f6; }
+        .carta-header { margin-bottom: 12px; }
+        .carta-nome { font-size: 16px; font-weight: bold; color: #1e40af; margin-bottom: 4px; }
+        .carta-valor { font-size: 13px; color: #666; }
+        .carta-info { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
+        .info-item { text-align: center; padding: 12px; background: white; border-radius: 6px; }
+        .info-label { font-size: 10px; color: #666; margin-bottom: 4px; }
+        .info-valor { font-size: 14px; font-weight: bold; color: #1e40af; }
+        .info-valor.lucro { color: #10b981; }
+        .info-valor.roi { color: #f59e0b; }
+        .progresso-bar { background: #e5e7eb; height: 16px; border-radius: 8px; overflow: hidden; margin-bottom: 8px; }
+        .progresso-fill { background: linear-gradient(90deg, #3b82f6 0%, #1e40af 100%); height: 100%; display: flex; align-items: center; justify-content: center; color: white; font-size: 10px; font-weight: bold; }
+        .status-badges { display: flex; gap: 8px; flex-wrap: wrap; }
+        .badge { padding: 4px 12px; border-radius: 15px; font-size: 10px; font-weight: bold; }
+        .badge.contemplada { background: #10b981; color: white; }
+        .badge.vendida { background: #8b5cf6; color: white; }
+        .cenarios-table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 11px; }
+        .cenarios-table th { background: #1e40af; color: white; padding: 8px; text-align: left; }
+        .cenarios-table td { padding: 8px; border-bottom: 1px solid #e5e7eb; }
+        .cenarios-table tr:hover { background: #f9fafb; }
+        .footer { text-align: center; margin-top: 30px; padding-top: 15px; border-top: 2px solid #e5e7eb; color: #666; font-size: 10px; }
+        
+        @media (min-width: 768px) {
+            body { padding: 40px; }
+            .container { padding: 40px; }
+            .header h1 { font-size: 32px; margin-bottom: 10px; }
+            .header p { font-size: 14px; }
+            .resumo { grid-template-columns: repeat(4, 1fr); gap: 20px; }
+            .resumo-card { padding: 20px; }
+            .resumo-card p { font-size: 12px; margin-bottom: 10px; }
+            .resumo-card h2 { font-size: 28px; }
+            .secao h2 { font-size: 24px; margin-bottom: 20px; padding-bottom: 10px; }
+            .carta-item { padding: 25px; margin-bottom: 20px; }
+            .carta-nome { font-size: 20px; }
+            .carta-valor { font-size: 16px; }
+            .carta-info { grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 15px; }
+            .info-item { padding: 15px; }
+            .info-label { font-size: 12px; margin-bottom: 5px; }
+            .info-valor { font-size: 18px; }
+            .progresso-bar { height: 20px; margin-bottom: 10px; }
+            .progresso-fill { font-size: 12px; }
+            .badge { padding: 5px 15px; font-size: 12px; }
+            .cenarios-table { font-size: 14px; margin-top: 20px; }
+            .cenarios-table th { padding: 12px; }
+            .cenarios-table td { padding: 12px; }
+            .footer { margin-top: 40px; padding-top: 20px; font-size: 12px; }
+        }
+        
+        @media print {
+            body { padding: 20px; }
+            .container { box-shadow: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 Relatório de Consórcios Imobiliários</h1>
+            <p>Gerado em ${dataAtual} às ${horaAtual}</p>
+        </div>
+
+        <div class="resumo">
+            <div class="resumo-card investido">
+                <p>Total Investido</p>
+                <h2>R$ ${metricsGerais.totalInvestido.toLocaleString('pt-BR')}</h2>
+            </div>
+            <div class="resumo-card lucro">
+                <p>Lucro Total</p>
+                <h2>R$ ${metricsGerais.totalLucro.toLocaleString('pt-BR')}</h2>
+            </div>
+            <div class="resumo-card cartas">
+                <p>Cartas Ativas</p>
+                <h2>${cartas.length}</h2>
+            </div>
+            <div class="resumo-card status">
+                <p>Contempladas/Vendidas</p>
+                <h2>${metricsGerais.cartasContempladas}/${metricsGerais.cartasVendidas}</h2>
+            </div>
+        </div>
+
+        <div class="secao">
+            <h2>📋 Detalhamento das Cartas</h2>
+            ${cartas.map(carta => {
+                const metricas = calcularMetricas(carta);
+                return `
+                    <div class="carta-item">
+                        <div class="carta-header">
+                            <div class="carta-nome">${carta.nome}</div>
+                            <div class="carta-valor">Valor: R$ ${carta.valorTotal.toLocaleString('pt-BR')}</div>
+                        </div>
+                        
+                        <div class="carta-info">
+                            <div class="info-item">
+                                <div class="info-label">Investido</div>
+                                <div class="info-valor">R$ ${metricas.investido.toLocaleString('pt-BR')}</div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">Valor de Venda</div>
+                                <div class="info-valor lucro">R$ ${metricas.valorVenda.toLocaleString('pt-BR')}</div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">Lucro Potencial</div>
+                                <div class="info-valor lucro">R$ ${(metricas.valorVenda - metricas.investido).toLocaleString('pt-BR')}</div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">ROI</div>
+                                <div class="info-valor roi">${metricas.roi.toFixed(2)}%</div>
+                            </div>
+                        </div>
+
+                        <div class="progresso-bar">
+                            <div class="progresso-fill" style="width: ${metricas.percentualPago}%">
+                                ${metricas.percentualPago.toFixed(1)}% - ${carta.mesAtual} de ${carta.prazoMeses} meses
+                            </div>
+                        </div>
+
+                        <p style="color: #666; font-size: 14px; margin-bottom: 10px;">
+                            Parcela mensal: R$ ${carta.parcelaMensal.toLocaleString('pt-BR')} | 
+                            Percentual de venda: ${carta.percentualVenda}% | 
+                            Meses restantes: ${metricas.mesesRestantes}
+                        </p>
+
+                        <div class="status-badges">
+                            ${carta.contemplada ? '<span class="badge contemplada">✓ Contemplada</span>' : ''}
+                            ${carta.vendida ? '<span class="badge vendida">✓ Vendida</span>' : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('')}
+        </div>
+
+        <div class="secao">
+            <h2>🎯 Cenários de Contemplação</h2>
+            ${cartas.map(carta => {
+                const cenarios = gerarCenariosContemplacao(carta);
+                return `
+                    <h3 style="color: #1e40af; margin-top: 20px; margin-bottom: 10px;">${carta.nome}</h3>
+                    <table class="cenarios-table">
+                        <thead>
+                            <tr>
+                                <th>Contemplação</th>
+                                <th>Investido</th>
+                                <th>Valor Venda</th>
+                                <th>Lucro</th>
+                                <th>ROI</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${cenarios.map(c => `
+                                <tr>
+                                    <td>${c.mes} meses</td>
+                                    <td>R$ ${c.investido.toLocaleString('pt-BR')}</td>
+                                    <td>R$ ${c.valorVenda.toLocaleString('pt-BR')}</td>
+                                    <td><strong>R$ ${c.lucro.toLocaleString('pt-BR')}</strong></td>
+                                    <td><strong>${c.roi}%</strong></td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                `;
+            }).join('')}
+        </div>
+
+        <div class="footer">
+            <p><strong>Controle de Consórcios Imobiliários</strong></p>
+            <p>Relatório gerado automaticamente pelo sistema de gestão de investimentos</p>
+        </div>
+    </div>
+</body>
+</html>
+    `;
+
+    // Criar e baixar o arquivo
+    const blob = new Blob([relatorioHTML], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Relatorio_Consorcios_${dataAtual.replace(/\//g, '-')}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    
+    mostrarMensagem('✓ Relatório baixado com sucesso!');
+  };
+
+  const adicionarCarta = () => {
+    const nova = {
+      id: Date.now(),
+      nome: `Carta ${cartas.length + 1}`,
+      ...novaCarta,
+      mesAtual: 0,
+      contemplada: false,
+      mesContemplacao: null,
+      vendida: false
+    };
+    setCartas([...cartas, nova]);
+    mostrarMensagem('✓ Carta adicionada com sucesso!');
+  };
+
+  const removerCarta = (id) => {
+    if (window.confirm('Tem certeza que deseja remover esta carta?')) {
+      setCartas(cartas.filter(c => c.id !== id));
+      mostrarMensagem('✓ Carta removida');
+    }
+  };
+
+  const atualizarCarta = (id, campo, valor) => {
+    setCartas(cartas.map(c => c.id === id ? { ...c, [campo]: valor } : c));
+  };
+
+  const calcularMetricas = (carta) => {
+    const investido = carta.parcelaMensal * carta.mesAtual;
+    const totalPagar = carta.parcelaMensal * carta.prazoMeses;
+    const percentualPago = (carta.mesAtual / carta.prazoMeses) * 100;
+    const valorVenda = (carta.valorTotal * carta.percentualVenda) / 100;
+    const lucro = carta.vendida ? valorVenda - investido : 0;
+    const mesesRestantes = carta.prazoMeses - carta.mesAtual;
+    
+    return {
+      investido,
+      totalPagar,
+      percentualPago,
+      valorVenda,
+      lucro,
+      mesesRestantes,
+      roi: investido > 0 ? ((valorVenda - investido) / investido * 100) : 0
+    };
+  };
+
+  const metricsGerais = useMemo(() => {
+    const totalInvestido = cartas.reduce((sum, c) => sum + (c.parcelaMensal * c.mesAtual), 0);
+    const totalLucro = cartas.reduce((sum, c) => {
+      if (c.vendida) {
+        const metricas = calcularMetricas(c);
+        return sum + metricas.lucro;
+      }
+      return sum;
+    }, 0);
+    const cartasVendidas = cartas.filter(c => c.vendida).length;
+    const cartasContempladas = cartas.filter(c => c.contemplada).length;
+    
+    return { totalInvestido, totalLucro, cartasVendidas, cartasContempladas };
+  }, [cartas]);
+
+  const gerarCenariosContemplacao = (carta) => {
+    const cenarios = [6, 10, 15, 24, 36];
+    return cenarios.map(mes => {
+      const investido = carta.parcelaMensal * mes;
+      const valorVenda = (carta.valorTotal * carta.percentualVenda) / 100;
+      const lucro = valorVenda - investido;
+      const roi = ((lucro / investido) * 100).toFixed(2);
+      
+      return {
+        mes,
+        investido,
+        valorVenda,
+        lucro,
+        roi: parseFloat(roi)
+      };
+    });
+  };
+
+  const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
+
+  if (carregando) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-600 to-indigo-900 flex items-center justify-center">
+        <div className="text-white text-2xl font-bold">Carregando...</div>
+      </div>
+    );
+  }
+
+  // Sistema Principal
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-6">
+      <div className="max-w-7xl mx-auto">
+        {/* Mensagem de salvamento */}
+        {mensagemSalvo && (
+          <div className="fixed top-4 right-4 bg-green-600 text-white px-6 py-3 rounded-lg shadow-lg z-50 flex items-center gap-2">
+            <Save size={18} />
+            {mensagemSalvo}
+          </div>
+        )}
+
+        <div className="bg-white rounded-2xl shadow-2xl p-4 md:p-8 mb-6">
+          <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-4">
+            <div>
+              <h1 className="text-2xl md:text-4xl font-bold text-gray-800 mb-2 flex items-center gap-2 md:gap-3">
+                <DollarSign className="text-blue-600" size={32} />
+                <span>Controle de Consórcios</span>
+              </h1>
+              <p className="text-sm md:text-base text-gray-600">Gerencie seus investimentos com inteligência</p>
+            </div>
+            <button
+              onClick={gerarRelatorio}
+              className="bg-gradient-to-r from-green-600 to-green-700 text-white px-4 md:px-6 py-3 rounded-lg hover:from-green-700 hover:to-green-800 transition-all flex items-center justify-center gap-2 shadow-lg font-semibold text-sm md:text-base whitespace-nowrap"
+            >
+              <Download size={18} />
+              Baixar Relatório
+            </button>
+          </div>
+        </div>
+
+        {/* Cards de Resumo */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
+          <div className="bg-white p-4 md:p-6 rounded-xl shadow-lg border-l-4 border-blue-500">
+            <p className="text-gray-600 text-xs md:text-sm font-medium">Total Investido</p>
+            <p className="text-xl md:text-3xl font-bold text-gray-800">
+              R$ {metricsGerais.totalInvestido.toLocaleString('pt-BR')}
+            </p>
+          </div>
+          <div className="bg-white p-4 md:p-6 rounded-xl shadow-lg border-l-4 border-green-500">
+            <p className="text-gray-600 text-xs md:text-sm font-medium">Lucro Total</p>
+            <p className="text-xl md:text-3xl font-bold text-green-600">
+              R$ {metricsGerais.totalLucro.toLocaleString('pt-BR')}
+            </p>
+          </div>
+          <div className="bg-white p-4 md:p-6 rounded-xl shadow-lg border-l-4 border-purple-500">
+            <p className="text-gray-600 text-xs md:text-sm font-medium">Cartas Ativas</p>
+            <p className="text-xl md:text-3xl font-bold text-gray-800">{cartas.length}</p>
+          </div>
+          <div className="bg-white p-4 md:p-6 rounded-xl shadow-lg border-l-4 border-orange-500">
+            <p className="text-gray-600 text-xs md:text-sm font-medium">Contempladas/Vendidas</p>
+            <p className="text-xl md:text-3xl font-bold text-gray-800">
+              {metricsGerais.cartasContempladas}/{metricsGerais.cartasVendidas}
+            </p>
+          </div>
+        </div>
+
+        {/* Abas */}
+        <div className="bg-white rounded-xl shadow-lg mb-6 overflow-x-auto">
+          <div className="flex border-b min-w-max">
+            {['visao-geral', 'cartas', 'cenarios', 'nova-carta'].map((aba) => (
+              <button
+                key={aba}
+                onClick={() => setAbaAtiva(aba)}
+                className={`px-4 md:px-6 py-3 md:py-4 font-medium transition-colors text-sm md:text-base whitespace-nowrap ${
+                  abaAtiva === aba
+                    ? 'border-b-2 border-blue-600 text-blue-600'
+                    : 'text-gray-600 hover:text-gray-800'
+                }`}
+              >
+                {aba === 'visao-geral' && 'Visão Geral'}
+                {aba === 'cartas' && 'Minhas Cartas'}
+                {aba === 'cenarios' && 'Cenários'}
+                {aba === 'nova-carta' && 'Nova Carta'}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Conteúdo das Abas */}
+        {abaAtiva === 'visao-geral' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Gráfico de Pizza - Progresso */}
+              <div className="bg-white p-4 md:p-6 rounded-xl shadow-lg">
+                <h3 className="text-lg md:text-xl font-bold text-gray-800 mb-4">Progresso de Pagamento</h3>
+                <ResponsiveContainer width="100%" height={250}>
+                  <PieChart>
+                    <Pie
+                      data={cartas.map(c => {
+                        const metricas = calcularMetricas(c);
+                        return {
+                          name: c.nome,
+                          value: metricas.percentualPago
+                        };
+                      })}
+                      cx="50%"
+                      cy="50%"
+                      labelLine={false}
+                      label={({ name, value }) => `${name}: ${value.toFixed(1)}%`}
+                      outerRadius={70}
+                      fill="#8884d8"
+                      dataKey="value"
+                    >
+                      {cartas.map((_, index) => (
+                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+
+              {/* Gráfico de Barras - Investimento vs Lucro */}
+              <div className="bg-white p-4 md:p-6 rounded-xl shadow-lg">
+                <h3 className="text-lg md:text-xl font-bold text-gray-800 mb-4">Investimento vs Lucro</h3>
+                <ResponsiveContainer width="100%" height={250}>
+                  <BarChart
+                    data={cartas.map(c => {
+                      const metricas = calcularMetricas(c);
+                      return {
+                        nome: c.nome,
+                        Investido: metricas.investido,
+                        'Lucro Potencial': metricas.valorVenda - metricas.investido
+                      };
+                    })}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="nome" tick={{fontSize: 12}} />
+                    <YAxis tick={{fontSize: 12}} />
+                    <Tooltip formatter={(value) => `R$ ${value.toLocaleString('pt-BR')}`} />
+                    <Legend wrapperStyle={{fontSize: '12px'}} />
+                    <Bar dataKey="Investido" fill="#3b82f6" />
+                    <Bar dataKey="Lucro Potencial" fill="#10b981" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            {/* Linha do Tempo */}
+            <div className="bg-white p-4 md:p-6 rounded-xl shadow-lg">
+              <h3 className="text-lg md:text-xl font-bold text-gray-800 mb-4">Evolução do Investimento</h3>
+              <ResponsiveContainer width="100%" height={250}>
+                <LineChart
+                  data={Array.from({ length: 37 }, (_, i) => {
+                    const mes = i;
+                    return {
+                      mes,
+                      investimento: cartas.reduce((sum, c) => sum + (c.parcelaMensal * mes), 0),
+                      valorCartas: cartas.length * ((80000 * 35) / 100)
+                    };
+                  })}
+                >
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="mes" tick={{fontSize: 10}} label={{ value: 'Meses', position: 'insideBottom', offset: -5, fontSize: 10 }} />
+                  <YAxis tick={{fontSize: 10}} />
+                  <Tooltip formatter={(value) => `R$ ${value.toLocaleString('pt-BR')}`} />
+                  <Legend wrapperStyle={{fontSize: '11px'}} />
+                  <Line type="monotone" dataKey="investimento" stroke="#3b82f6" name="Investido" strokeWidth={2} />
+                  <Line type="monotone" dataKey="valorCartas" stroke="#10b981" name="Valor de Venda" strokeWidth={2} strokeDasharray="5 5" />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+
+        {abaAtiva === 'cartas' && (
+          <div className="space-y-4">
+            {cartas.map((carta) => {
+              const metricas = calcularMetricas(carta);
+              return (
+                <div key={carta.id} className="bg-white p-4 md:p-6 rounded-xl shadow-lg">
+                  <div className="flex justify-between items-start mb-4">
+                    <div>
+                      <h3 className="text-xl md:text-2xl font-bold text-gray-800">{carta.nome}</h3>
+                      <p className="text-sm md:text-base text-gray-600">Valor: R$ {carta.valorTotal.toLocaleString('pt-BR')}</p>
+                    </div>
+                    <button
+                      onClick={() => removerCarta(carta.id)}
+                      className="text-red-500 hover:text-red-700"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4 mb-4">
+                    <div>
+                      <label className="block text-xs md:text-sm text-gray-600 mb-1">Mês Atual (de {carta.prazoMeses})</label>
+                      <input
+                        type="number"
+                        value={carta.mesAtual}
+                        onChange={(e) => atualizarCarta(carta.id, 'mesAtual', Math.min(parseInt(e.target.value) || 0, carta.prazoMeses))}
+                        className="w-full border-2 border-gray-300 rounded-lg px-3 md:px-4 py-2 font-semibold focus:border-blue-500 focus:outline-none text-sm md:text-base"
+                        min="0"
+                        max={carta.prazoMeses}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs md:text-sm text-gray-600 mb-1">Percentual de Venda (%)</label>
+                      <input
+                        type="number"
+                        value={carta.percentualVenda}
+                        onChange={(e) => atualizarCarta(carta.id, 'percentualVenda', parseFloat(e.target.value) || 0)}
+                        className="w-full border-2 border-gray-300 rounded-lg px-3 md:px-4 py-2 font-semibold focus:border-blue-500 focus:outline-none text-sm md:text-base"
+                        min="0"
+                        max="100"
+                        step="0.1"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 md:gap-4 mb-4 p-3 md:p-4 bg-gray-50 rounded-lg">
+                    <div>
+                      <p className="text-xs md:text-sm text-gray-600">Investido</p>
+                      <p className="text-sm md:text-base font-bold text-blue-600">R$ {metricas.investido.toLocaleString('pt-BR')}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs md:text-sm text-gray-600">Valor Venda</p>
+                      <p className="text-sm md:text-base font-bold text-green-600">R$ {metricas.valorVenda.toLocaleString('pt-BR')}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs md:text-sm text-gray-600">Lucro Potencial</p>
+                      <p className="text-sm md:text-base font-bold text-purple-600">R$ {(metricas.valorVenda - metricas.investido).toLocaleString('pt-BR')}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs md:text-sm text-gray-600">ROI</p>
+                      <p className="text-sm md:text-base font-bold text-orange-600">{metricas.roi.toFixed(2)}%</p>
+                    </div>
+                  </div>
+
+                  <div className="mb-4">
+                    <div className="flex justify-between text-xs md:text-sm mb-1">
+                      <span className="text-gray-600">Progresso</span>
+                      <span className="font-semibold">{metricas.percentualPago.toFixed(1)}%</span>
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-full h-3">
+                      <div
+                        className="bg-blue-600 h-3 rounded-full transition-all"
+                        style={{ width: `${metricas.percentualPago}%` }}
+                      />
+                    </div>
+                    <p className="text-xs md:text-sm text-gray-600 mt-1">{metricas.mesesRestantes} meses restantes</p>
+                  </div>
+
+                  <div className="flex gap-2 flex-wrap">
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={carta.contemplada}
+                        onChange={(e) => atualizarCarta(carta.id, 'contemplada', e.target.checked)}
+                        className="w-4 h-4"
+                      />
+                      <span className="text-xs md:text-sm">Contemplada</span>
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={carta.vendida}
+                        onChange={(e) => atualizarCarta(carta.id, 'vendida', e.target.checked)}
+                        className="w-4 h-4"
+                      />
+                      <span className="text-xs md:text-sm">Vendida</span>
+                    </label>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {abaAtiva === 'cenarios' && (
+          <div className="space-y-6">
+            {cartas.map((carta) => {
+              const cenarios = gerarCenariosContemplacao(carta);
+              return (
+                <div key={carta.id} className="bg-white p-4 md:p-6 rounded-xl shadow-lg">
+                  <h3 className="text-lg md:text-2xl font-bold text-gray-800 mb-4">{carta.nome} - Cenários</h3>
+                  
+                  <div className="overflow-x-auto -mx-4 md:mx-0">
+                    <table className="w-full min-w-max">
+                      <thead>
+                        <tr className="border-b-2">
+                          <th className="text-left p-2 md:p-3 font-semibold text-xs md:text-sm">Contemplação</th>
+                          <th className="text-right p-2 md:p-3 font-semibold text-xs md:text-sm">Investido</th>
+                          <th className="text-right p-2 md:p-3 font-semibold text-xs md:text-sm">Venda</th>
+                          <th className="text-right p-2 md:p-3 font-semibold text-xs md:text-sm">Lucro</th>
+                          <th className="text-right p-2 md:p-3 font-semibold text-xs md:text-sm">ROI</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {cenarios.map((cenario) => (
+                          <tr key={cenario.mes} className="border-b hover:bg-gray-50">
+                            <td className="p-2 md:p-3 text-xs md:text-sm">{cenario.mes} meses</td>
+                            <td className="text-right p-2 md:p-3 text-xs md:text-sm">R$ {cenario.investido.toLocaleString('pt-BR')}</td>
+                            <td className="text-right p-2 md:p-3 text-green-600 text-xs md:text-sm">R$ {cenario.valorVenda.toLocaleString('pt-BR')}</td>
+                            <td className="text-right p-2 md:p-3 font-bold text-purple-600 text-xs md:text-sm">R$ {cenario.lucro.toLocaleString('pt-BR')}</td>
+                            <td className="text-right p-2 md:p-3 font-bold text-blue-600 text-xs md:text-sm">{cenario.roi}%</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="mt-6">
+                    <ResponsiveContainer width="100%" height={200}>
+                      <LineChart data={cenarios}>
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis dataKey="mes" tick={{fontSize: 10}} label={{ value: 'Meses', position: 'insideBottom', offset: -5, fontSize: 10 }} />
+                        <YAxis tick={{fontSize: 10}} />
+                        <Tooltip formatter={(value) => `R$ ${value.toLocaleString('pt-BR')}`} />
+                        <Legend wrapperStyle={{fontSize: '11px'}} />
+                        <Line type="monotone" dataKey="investido" stroke="#3b82f6" name="Investido" strokeWidth={2} />
+                        <Line type="monotone" dataKey="lucro" stroke="#10b981" name="Lucro" strokeWidth={2} />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {abaAtiva === 'nova-carta' && (
+          <div className="bg-white p-4 md:p-6 rounded-xl shadow-lg max-w-2xl mx-auto">
+            <h3 className="text-xl md:text-2xl font-bold text-gray-800 mb-6">Adicionar Nova Carta</h3>
+            
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs md:text-sm font-medium text-gray-700 mb-2">
+                  Valor Total da Carta (R$)
+                </label>
+                <input
+                  type="number"
+                  value={novaCarta.valorTotal}
+                  onChange={(e) => setNovaCarta({...novaCarta, valorTotal: parseFloat(e.target.value) || 0})}
+                  className="w-full border-2 border-gray-300 rounded-lg px-3 md:px-4 py-2 focus:border-blue-500 focus:outline-none text-sm md:text-base"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs md:text-sm font-medium text-gray-700 mb-2">
+                  Prazo Total (meses)
+                </label>
+                <input
+                  type="number"
+                  value={novaCarta.prazoMeses}
+                  onChange={(e) => setNovaCarta({...novaCarta, prazoMeses: parseInt(e.target.value) || 0})}
+                  className="w-full border-2 border-gray-300 rounded-lg px-3 md:px-4 py-2 focus:border-blue-500 focus:outline-none text-sm md:text-base"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs md:text-sm font-medium text-gray-700 mb-2">
+                  Parcela Mensal (R$)
+                </label>
+                <input
+                  type="number"
+                  value={novaCarta.parcelaMensal}
+                  onChange={(e) => setNovaCarta({...novaCarta, parcelaMensal: parseFloat(e.target.value) || 0})}
+                  className="w-full border-2 border-gray-300 rounded-lg px-3 md:px-4 py-2 focus:border-blue-500 focus:outline-none text-sm md:text-base"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs md:text-sm font-medium text-gray-700 mb-2">
+                  Percentual de Venda (%)
+                </label>
+                <input
+                  type="number"
+                  value={novaCarta.percentualVenda}
+                  onChange={(e) => setNovaCarta({...novaCarta, percentualVenda: parseFloat(e.target.value) || 0})}
+                  className="w-full border-2 border-gray-300 rounded-lg px-3 md:px-4 py-2 focus:border-blue-500 focus:outline-none text-sm md:text-base"
+                />
+              </div>
+
+              <button
+                onClick={adicionarCarta}
+                className="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition-colors flex items-center justify-center gap-2 text-sm md:text-base"
+              >
+                <Plus size={20} />
+                Adicionar Carta
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default ConsorcioTracker;
